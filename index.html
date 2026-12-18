@@ -1,0 +1,1259 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AZOTH 5S活動ポータル</title>
+<meta name="description" content="AZOTHの5S活動（整理・整頓・清掃・清潔・躾）を記録し共有する社内ポータル。部署別の四半期チェックシート（年4回：3・6・9・12月）をフォームで入力してスコアを自動集計し、折れ線グラフと部署カードで進捗レポートを表示する。毎日の5S活動をワンタップで記録するスタンプ機能（週単位で集計）と、未提出・未実施を知らせるリマインド表示、スコアが低い項目への次の行動提案も備える。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&family=Noto+Sans+JP:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+/* Layout idea: fixed top nav (tabs) + scrolling single-column main; report = tiles -> trend chart -> department cards -> table view. Entry = one long form, section per 5S category. Stamp = big tap button + today feed + reminder list. */
+:root{
+  color-scheme: light;
+  --bg-page:      #f9f9f9;
+  --bg-surface:   #ffffff;
+  --ink-1:        #191919;
+  --ink-2:        #666666;
+  --border:       rgba(11,11,11,0.10);
+  --grid:         #e7e7e7;
+  --baseline:     #c2c2c2;
+  --series-1:     #257de0; /* 整理 / 青木 */
+  --series-2:     #f47230; /* 整頓 / 亀井 */
+  --series-3:     #00b894; /* 清掃 / 松澤 */
+  --series-4:     #f2a600; /* 清潔 / 鈴木 */
+  --series-5:     #ee7fac; /* 躾 / 石山 */
+  --series-6:     #008a17; /* 庄子 */
+  --status-good:      #0aac23;
+  --status-warning:   #fbb315;
+  --status-serious:   #f18a59;
+  --status-critical:  #dc3c3d;
+  --delta-good:   #006c10;
+  --delta-bad:    #dc3c3d;
+  --accent:       #257de0;
+  --accent-soft:  #e9f1fd;
+  --f-display: "Zen Kaku Gothic New","Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;
+  --f-body: "Noto Sans JP","Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;
+  --f-mono: "IBM Plex Mono",ui-monospace,Menlo,monospace;
+  --radius: 14px;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme: dark;
+    --bg-page:      #0b0b0b;
+    --bg-surface:   #191919;
+    --ink-1:        #efefef;
+    --ink-2:        #9c9c9c;
+    --border:       rgba(255,255,255,0.10);
+    --grid:         #303030;
+    --baseline:     #474747;
+    --series-1:     #338ced;
+    --series-2:     #e76624;
+    --series-3:     #00a888;
+    --series-4:     #d28e05;
+    --series-5:     #e24d8b;
+    --series-6:     #0aac23;
+    --delta-good:   #53c556;
+    --delta-bad:    #eb6263;
+    --accent:       #338ced;
+    --accent-soft:  #112235;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme: dark;
+  --bg-page:      #0b0b0b;
+  --bg-surface:   #191919;
+  --ink-1:        #efefef;
+  --ink-2:        #9c9c9c;
+  --border:       rgba(255,255,255,0.10);
+  --grid:         #303030;
+  --baseline:     #474747;
+  --series-1:     #338ced;
+  --series-2:     #e76624;
+  --series-3:     #00a888;
+  --series-4:     #d28e05;
+  --series-5:     #e24d8b;
+  --series-6:     #0aac23;
+  --delta-good:   #53c556;
+  --delta-bad:    #eb6263;
+  --accent:       #338ced;
+  --accent-soft:  #112235;
+}
+*{ box-sizing: border-box; }
+html,body{ height:100%; }
+body{
+  margin:0;
+  background:var(--bg-page);
+  color:var(--ink-1);
+  font-family:var(--f-body);
+  -webkit-font-smoothing:antialiased;
+}
+h1,h2,h3,.disp{ font-family:var(--f-display); text-wrap:balance; }
+.num{ font-variant-numeric: tabular-nums; }
+a{ color:var(--accent); }
+button{ font-family:inherit; }
+
+.topbar{
+  position:sticky; top:0; z-index:20;
+  background:var(--bg-surface);
+  border-bottom:1px solid var(--border);
+}
+.topbar-inner{
+  max-width:1040px; margin:0 auto; padding:14px 20px 0;
+  display:flex; flex-direction:column; gap:10px;
+}
+.brand{ display:flex; align-items:baseline; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.brand-name{ font-size:20px; font-weight:900; letter-spacing:.02em; }
+.brand-sub{ font-size:12px; color:var(--ink-2); font-family:var(--f-mono); }
+nav.tabs{ display:flex; gap:4px; }
+nav.tabs a{
+  text-decoration:none; color:var(--ink-2); font-weight:700; font-size:14px;
+  padding:10px 14px; border-radius:10px 10px 0 0; white-space:nowrap;
+  border-bottom:2px solid transparent; flex:1; text-align:center;
+}
+@media (max-width:480px){
+  nav.tabs a{ font-size:12px; padding:10px 4px; }
+}
+nav.tabs a.active{ color:var(--accent); border-bottom-color:var(--accent); background:var(--accent-soft); }
+
+main{ max-width:1040px; margin:0 auto; padding:20px 20px 80px; }
+.view{ display:none; }
+.view.active{ display:block; }
+
+.card{
+  background:var(--bg-surface); border:1px solid var(--border); border-radius:var(--radius);
+  padding:18px 20px;
+}
+.stack{ display:flex; flex-direction:column; gap:16px; }
+.row{ display:flex; gap:16px; flex-wrap:wrap; }
+
+/* reminder banner */
+.banner{
+  display:flex; gap:10px; align-items:flex-start; border-radius:var(--radius);
+  padding:12px 16px; font-size:13.5px; line-height:1.6; border:1px solid var(--border);
+}
+.banner.warn{ background:rgba(251,179,21,0.12); }
+.banner.crit{ background:rgba(220,60,61,0.10); }
+.banner .dot{ width:8px;height:8px;border-radius:50%; margin-top:5px; flex:none; }
+.banner.warn .dot{ background:var(--status-warning); }
+.banner.crit .dot{ background:var(--status-critical); }
+.banner ul{ margin:4px 0 0; padding-left:18px; }
+
+/* tiles */
+.tiles{ display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; }
+.tile{ background:var(--bg-surface); border:1px solid var(--border); border-radius:var(--radius); padding:14px 16px; }
+.tile .label{ font-size:12px; color:var(--ink-2); }
+.tile .value{ font-size:30px; font-weight:700; font-family:var(--f-display); margin-top:4px; }
+.tile .value small{ font-size:14px; font-weight:500; color:var(--ink-2); }
+
+section.block{ margin-top:28px; }
+section.block > h2{ font-size:16px; margin:0 0 12px; display:flex; align-items:center; gap:8px; }
+section.block > h2 .sub{ font-size:12px; color:var(--ink-2); font-weight:500; }
+
+/* chart */
+.chartwrap{ position:relative; }
+.chart-legend{ display:flex; flex-wrap:wrap; gap:10px 16px; font-size:12px; color:var(--ink-2); margin-bottom:8px; }
+.chart-legend .key{ display:inline-flex; align-items:center; gap:6px; }
+.chart-legend .sw{ width:10px;height:10px;border-radius:3px; }
+svg.chart{ width:100%; height:auto; display:block; overflow:visible; }
+.tooltip{
+  position:absolute; pointer-events:none; background:var(--bg-surface); border:1px solid var(--border);
+  border-radius:10px; padding:8px 10px; font-size:12px; box-shadow:0 6px 20px rgba(0,0,0,.12);
+  transform:translate(-50%,-110%); white-space:nowrap; z-index:5; display:none;
+}
+.tooltip .t-month{ font-weight:700; margin-bottom:4px; font-family:var(--f-mono); }
+.tooltip .t-row{ display:flex; align-items:center; gap:6px; }
+.tooltip .sw{ width:8px;height:8px;border-radius:50%; }
+
+/* department cards */
+.deptgrid{ display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:14px; }
+.deptcard{ background:var(--bg-surface); border:1px solid var(--border); border-radius:var(--radius); padding:16px 18px; display:flex; flex-direction:column; gap:12px; }
+.deptcard .dc-head{ display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
+.dc-title{ font-weight:700; font-size:15px; }
+.dc-person{ font-size:12px; color:var(--ink-2); margin-top:2px; }
+.dc-score{ text-align:right; }
+.dc-score .n{ font-size:26px; font-weight:700; font-family:var(--f-display); }
+.dc-score .delta{ font-size:12px; font-weight:700; }
+.dc-score .delta.up{ color:var(--delta-good); }
+.dc-score .delta.down{ color:var(--delta-bad); }
+.status-pill{ display:inline-flex; align-items:center; gap:5px; font-size:11px; font-weight:700; padding:3px 8px; border-radius:99px; }
+.status-pill .d{ width:7px;height:7px;border-radius:50%; }
+.status-pill.good{ background:rgba(10,172,35,.12); color:var(--status-good); }
+.status-pill.warning{ background:rgba(251,179,21,.16); color:#8a6400; }
+.status-pill.critical{ background:rgba(220,60,61,.12); color:var(--status-critical); }
+:root[data-theme="dark"] .status-pill.warning, @media (prefers-color-scheme:dark){ :root:not([data-theme="light"]) .status-pill.warning{ color:var(--status-warning); } }
+.bar-list{ display:flex; flex-direction:column; gap:7px; }
+.bar-row{ display:grid; grid-template-columns:34px 1fr 30px; align-items:center; gap:8px; font-size:11.5px; }
+.bar-row .cat-label{ color:var(--ink-2); }
+.bar-track{ height:8px; border-radius:5px; background:var(--grid); overflow:hidden; }
+.bar-fill{ height:100%; border-radius:5px; }
+.bar-row .val{ text-align:right; font-family:var(--f-mono); color:var(--ink-2); }
+.dc-comment{ font-size:12.5px; color:var(--ink-2); line-height:1.6; border-left:3px solid var(--border); padding-left:10px; }
+.dc-action{ font-size:12.5px; line-height:1.6; border-radius:10px; padding:9px 11px; display:flex; gap:8px; }
+.dc-action.good{ background:rgba(10,172,35,.08); }
+.dc-action.warning{ background:rgba(251,179,21,.12); }
+.dc-action.critical{ background:rgba(220,60,61,.08); }
+.dc-action b{ flex:none; }
+.dc-empty{ font-size:12.5px; color:var(--ink-2); }
+
+.toggle-table{ font-size:13px; color:var(--accent); background:none; border:none; cursor:pointer; padding:0; font-weight:700; }
+table.datatable{ width:100%; border-collapse:collapse; font-size:12.5px; margin-top:10px; }
+table.datatable th, table.datatable td{ padding:7px 8px; border-bottom:1px solid var(--border); text-align:right; }
+table.datatable th:first-child, table.datatable td:first-child{ text-align:left; }
+table.datatable thead th{ color:var(--ink-2); font-weight:500; font-size:11.5px; }
+
+/* entry form */
+.form-grid{ display:flex; flex-direction:column; gap:10px; }
+label.field-label{ font-size:12.5px; color:var(--ink-2); font-weight:700; display:block; margin-bottom:5px; }
+select, input[type=text], input[type=number], textarea{
+  width:100%; font-family:inherit; font-size:14px; padding:9px 11px; border-radius:9px;
+  border:1px solid var(--border); background:var(--bg-page); color:var(--ink-1);
+}
+textarea{ min-height:70px; resize:vertical; }
+.row2{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.row3{ display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; }
+@media (max-width:560px){ .row2,.row3{ grid-template-columns:1fr; } }
+
+.cat-section{ border:1px solid var(--border); border-radius:var(--radius); padding:14px 16px; }
+.cat-head{ display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px; flex-wrap:wrap; }
+.cat-head .tag{ font-size:11px; font-weight:700; color:#fff; padding:2px 9px; border-radius:99px; }
+.cat-head .desc{ font-size:12px; color:var(--ink-2); }
+.cat-head .subtotal{ font-family:var(--f-mono); font-weight:700; font-size:14px; margin-left:auto; }
+.item-row{ display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--border); }
+.item-row:first-of-type{ border-top:none; }
+.item-text{ font-size:13px; line-height:1.5; flex:1 1 auto; min-width:0; }
+.seg{ display:flex; gap:4px; flex:none; }
+.seg button{
+  width:30px; height:30px; border-radius:8px; border:1px solid var(--border); background:var(--bg-surface);
+  color:var(--ink-2); font-weight:700; font-size:13px; cursor:pointer; font-family:var(--f-mono);
+}
+.seg button.sel{ background:var(--accent); border-color:var(--accent); color:#fff; }
+@media (max-width:600px){
+  .cat-head .desc{ flex-basis:100%; order:3; }
+  .item-row{ flex-direction:column; align-items:stretch; gap:8px; }
+  .seg{ width:100%; justify-content:space-between; }
+  .seg button{ width:18.5%; height:42px; font-size:15px; max-width:56px; }
+}
+.total-bar{ position:sticky; bottom:0; background:var(--bg-surface); border-top:1px solid var(--border); padding:12px 16px;
+  display:flex; justify-content:space-between; align-items:center; border-radius:var(--radius); margin-top:4px; }
+.total-bar .n{ font-size:22px; font-weight:700; font-family:var(--f-display); }
+.btn{
+  background:var(--accent); color:#fff; border:none; border-radius:10px; padding:11px 20px;
+  font-weight:700; font-size:14px; cursor:pointer;
+}
+.btn:disabled{ opacity:.45; cursor:not-allowed; }
+.btn.secondary{ background:var(--bg-page); color:var(--ink-1); border:1px solid var(--border); }
+.hint{ font-size:12px; color:var(--ink-2); margin-top:6px; }
+.toast{
+  position:fixed; left:50%; bottom:24px; transform:translateX(-50%) translateY(10px); opacity:0;
+  background:var(--ink-1); color:var(--bg-page); padding:11px 18px; border-radius:99px; font-size:13px;
+  font-weight:700; transition:all .25s; pointer-events:none; z-index:50;
+}
+.toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+
+/* stamp view */
+.stamp-hero{ display:flex; flex-direction:column; align-items:center; gap:14px; padding:26px 16px; text-align:center; }
+.stamp-btn{
+  width:168px; height:168px; border-radius:50%; border:none; cursor:pointer;
+  background:radial-gradient(circle at 35% 30%, var(--series-3), var(--accent));
+  color:#fff; font-family:var(--f-display); font-weight:900; font-size:19px; line-height:1.3;
+  box-shadow:0 10px 30px rgba(0,137,148,.28);
+  transition:transform .12s ease;
+}
+.stamp-btn:active{ transform:scale(.94); }
+.stamp-chips{ display:flex; gap:8px; flex-wrap:wrap; justify-content:center; }
+.chip{
+  border:1px solid var(--border); background:var(--bg-page); color:var(--ink-2); font-size:12.5px; font-weight:700;
+  padding:6px 13px; border-radius:99px; cursor:pointer;
+}
+.chip.sel{ background:var(--accent); border-color:var(--accent); color:#fff; }
+.stamp-who{ display:grid; grid-template-columns:1fr 1fr; gap:10px; width:100%; max-width:420px; }
+@media (max-width:480px){ .stamp-who{ grid-template-columns:1fr; } }
+.feed{ display:flex; flex-direction:column; gap:0; }
+.feed-row{ display:flex; flex-direction:column; gap:3px; padding:9px 0; border-top:1px solid var(--border); font-size:13px; }
+.feed-row:first-child{ border-top:none; }
+.feed-line1{ display:flex; align-items:center; gap:8px; }
+.feed-line2{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding-left:17px; }
+.feed-dot{ width:9px;height:9px;border-radius:50%; flex:none; }
+.feed-dept{ font-weight:700; }
+.feed-note{ color:var(--ink-2); font-size:12px; }
+.feed-time{ margin-left:auto; color:var(--ink-2); font-family:var(--f-mono); font-size:11.5px; flex:none; }
+.feed-undo{ background:none; border:none; color:var(--ink-2); font-size:11px; cursor:pointer; padding:0; margin-left:10px; text-decoration:underline; flex:none; font-family:inherit; }
+.feed-undo.confirm{ color:var(--status-critical); font-weight:700; text-decoration:none; }
+.feed-undo:disabled{ opacity:.5; cursor:default; }
+.streak-grid{ display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; }
+.streak-tile{ border:1px solid var(--border); border-radius:12px; padding:10px 12px; display:flex; flex-direction:column; gap:4px; }
+.streak-tile .nm{ font-size:12.5px; font-weight:700; }
+.streak-tile .sc{ font-family:var(--f-mono); font-size:12px; color:var(--ink-2); }
+.empty-state{ text-align:center; color:var(--ink-2); font-size:13px; padding:30px 10px; }
+.loading-skel{ height:14px; border-radius:7px; background:var(--grid); animation:pulse 1.4s ease-in-out infinite; }
+@keyframes pulse{ 0%,100%{opacity:.5;} 50%{opacity:1;} }
+footer.appfoot{ text-align:center; color:var(--ink-2); font-size:11.5px; padding:30px 10px 10px; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div>
+        <div class="brand-name">AZOTH 5S活動ポータル</div>
+        <div class="brand-sub" id="todayLabel">—</div>
+      </div>
+    </div>
+    <nav class="tabs" id="tabs">
+      <a href="#report" data-view="report">レポート</a>
+      <a href="#check" data-view="check">チェックシート入力</a>
+      <a href="#stamp" data-view="stamp">今日のスタンプ</a>
+    </nav>
+  </div>
+</div>
+
+<main>
+
+  <!-- ===================== REPORT VIEW ===================== -->
+  <section class="view" id="view-report">
+
+    <div class="stack" id="reminderBanners"></div>
+
+    <div class="tiles" id="summaryTiles" style="margin-top:16px;">
+      <div class="tile"><div class="label">全社平均スコア（最新回）</div><div class="value loading-skel" style="width:60%"></div></div>
+      <div class="tile"><div class="label">記録のある部署</div><div class="value loading-skel" style="width:60%"></div></div>
+      <div class="tile"><div class="label">本日のスタンプ数</div><div class="value loading-skel" style="width:60%"></div></div>
+      <div class="tile"><div class="label">要フォロー部署</div><div class="value loading-skel" style="width:60%"></div></div>
+    </div>
+
+    <section class="block">
+      <h2>部署別 合計スコア推移 <span class="sub">四半期チェックシート・100点満点</span></h2>
+      <div class="card chartwrap">
+        <div id="trendChartHost"><div class="loading-skel" style="height:260px;"></div></div>
+      </div>
+    </section>
+
+    <section class="block">
+      <h2>部署ごとの5S状況 <span class="sub">最新回・項目別スコア</span></h2>
+      <div class="deptgrid" id="deptGrid">
+        <div class="card"><div class="loading-skel" style="height:140px;"></div></div>
+      </div>
+    </section>
+
+    <section class="block">
+      <h2>全社共通の重点アクション <span class="sub">直近レポートより</span></h2>
+      <div class="card" id="orgActionsCard"></div>
+    </section>
+
+    <section class="block">
+      <button class="toggle-table" id="toggleTableBtn">表ですべての記録を見る ▾</button>
+      <div class="card" id="tableViewCard" style="display:none; margin-top:10px; overflow-x:auto;"></div>
+    </section>
+
+  </section>
+
+  <!-- ===================== ENTRY VIEW ===================== -->
+  <section class="view" id="view-check">
+    <div class="card">
+      <h2 style="margin-top:0;">5S活動 四半期チェックシート</h2>
+      <p class="hint" style="margin-top:-6px;">年4回（3・6・9・12月）実施。評価基準（各項目0〜4点）：4点…完全にできている／3点…ほぼできている／2点…半分程度できている／1点…あまりできていない／0点…まったくできていない</p>
+
+      <div class="form-grid" style="margin-bottom:16px;">
+        <div class="row3">
+          <div>
+            <label class="field-label">部署</label>
+            <select id="f-dept"></select>
+          </div>
+          <div>
+            <label class="field-label">対象年月</label>
+            <div class="row2">
+              <select id="f-year"></select>
+              <select id="f-month"></select>
+            </div>
+          </div>
+          <div>
+            <label class="field-label">確認者</label>
+            <input type="text" id="f-person" placeholder="氏名">
+          </div>
+        </div>
+        <p class="hint" id="f-editnotice" style="margin:2px 0 0; color:var(--status-warning);"></p>
+      </div>
+
+      <div class="stack" id="catSections"></div>
+
+      <div class="form-grid" style="margin-top:16px;">
+        <div>
+          <label class="field-label">総評・改善アクション（次回までに対応する事項）</label>
+          <textarea id="f-comment" placeholder="気づいたこと、次回までに取り組むことなど"></textarea>
+        </div>
+      </div>
+
+      <div class="total-bar">
+        <div>
+          <div class="hint" style="margin:0;">合計スコア</div>
+          <div class="n num" id="f-total">0 / 100点</div>
+        </div>
+        <button class="btn" id="f-submit" disabled>この内容で記録する</button>
+      </div>
+      <p class="hint" id="f-status"></p>
+    </div>
+  </section>
+
+  <!-- ===================== STAMP VIEW ===================== -->
+  <section class="view" id="view-stamp">
+    <div class="card stamp-hero">
+      <div class="disp" style="font-size:15px; font-weight:700;">今日5S活動をやったらタップ！</div>
+      <button class="stamp-btn" id="stampBtn">5S<br>スタンプ</button>
+      <div class="stamp-chips" id="stampChips"></div>
+      <div class="stamp-who">
+        <select id="s-dept"></select>
+        <input type="text" id="s-person" placeholder="氏名（任意）">
+      </div>
+      <input type="text" id="s-note" placeholder="ひとこと（任意）例：通路の段ボールを片付けた" style="max-width:420px;">
+      <div class="hint" id="s-status"></div>
+    </div>
+
+    <section class="block">
+      <h2>本日スタンプがまだの部署</h2>
+      <div class="card" id="notStampedCard"><div class="loading-skel" style="height:24px;"></div></div>
+    </section>
+
+    <section class="block">
+      <h2>今週のスタンプ数（部署別） <span class="sub" id="weekRangeLabel"></span></h2>
+      <div class="card streak-grid" id="streakGrid"><div class="loading-skel" style="height:24px;"></div></div>
+    </section>
+
+    <section class="block">
+      <h2>最近の活動フィード</h2>
+      <div class="card feed" id="feedList"><div class="empty-state">まだ記録がありません。最初のスタンプを押してみましょう。</div></div>
+    </section>
+  </section>
+
+</main>
+
+<footer class="appfoot">AZOTH 5S活動ポータル — 記入・スタンプの内容は社内で共有されます</footer>
+<div class="toast" id="toast"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script>
+(function(){
+"use strict";
+
+/* ---------- Firebase config (public web config; access is controlled by Firestore rules, not by hiding this) ---------- */
+var FIREBASE_CONFIG = {
+  apiKey: "AIzaSyDdjowrg4gCuUmXbpHMH9vx5tAtoc_xRkg",
+  authDomain: "azoth-5s-app.firebaseapp.com",
+  projectId: "azoth-5s-app",
+  storageBucket: "azoth-5s-app.firebasestorage.app",
+  messagingSenderId: "938693711575",
+  appId: "1:938693711575:web:e92324c35cad7c11b1c292"
+};
+
+/* ---------- static domain data ---------- */
+var CATEGORIES = [
+  { key:"seiri", name:"整理", en:"Seiri", desc:"必要なものと不要なものを区別し、取り除く", color:"var(--series-1)",
+    items:[
+      "不要な書類・備品・在庫が作業エリアに置かれていない",
+      "必要なものと不要なものが明確に区別・分類されている",
+      "通路・非常口・消火設備の周辺に物が置かれていない",
+      "期限切れ・使用不可の物品が識別・撤去されている",
+      "共有デスク・棚の上に私物や不要物が放置されていない"
+    ],
+    action:"不要物の処理ルールを決め、通路や共有エリアの不要物を撤去しましょう" },
+  { key:"seiton", name:"整頓", en:"Seiton", desc:"必要なものをすぐ取り出せる場所に置く", color:"var(--series-2)",
+    items:[
+      "物品の置き場所が決まっており、表示・ラベルが貼られている",
+      "消耗品の在庫数が管理され、一目で確認できる",
+      "使用後は元の場所に戻すルールが守られている",
+      "工具・備品が取り出しやすく、誰でも使える状態になっている",
+      "共有ファイル・デジタルデータの保存場所が整理・統一されている"
+    ],
+    action:"置き場所の表示・ラベル化を進め、誰が見てもわかる状態にしましょう" },
+  { key:"seiso", name:"清掃", en:"Seiso", desc:"職場を清潔に保ち、問題・異常を早期に発見する", color:"var(--series-3)",
+    items:[
+      "床・デスク・棚の汚れ・ホコリがなく清潔に保たれている",
+      "設備・機器の点検・清掃が定期的に実施されている",
+      "清掃担当と実施スケジュールが明確に決まっている",
+      "清掃中に発見した異常・破損が速やかに報告されている",
+      "ゴミ箱・廃棄物の分別・管理が適切に行われている"
+    ],
+    action:"清掃担当と実施スケジュール表を決め、清掃の属人化を防ぎましょう" },
+  { key:"seiketsu", name:"清潔", en:"Seiketsu", desc:"整理・整頓・清掃の状態を維持し、水準を落とさない", color:"var(--series-4)",
+    items:[
+      "3S（整理・整頓・清掃）の基準・手順が文書化されている",
+      "誰が見ても状態の良し悪しが判断できる「見える化」がされている",
+      "職場の状態を維持するための定期点検が実施されている",
+      "前回チェックで指摘された改善事項が対応・完了している",
+      "衛生・安全基準が掲示され、全員に共有されている"
+    ],
+    action:"3Sの基準を文書化し、「見える化」と定期点検の仕組みを作りましょう" },
+  { key:"shitsuke", name:"躾", en:"Shitsuke", desc:"決められたルールを守り、習慣として定着させる", color:"var(--series-5)",
+    items:[
+      "5Sのルール・基準がメンバー全員に周知されている",
+      "5S活動がミーティング・朝礼等で定期的に取り上げられている",
+      "新メンバーへの5Sルールの説明・引き継ぎが行われている",
+      "ルール違反があった際に注意・改善する仕組みがある",
+      "5S活動の成果・改善事例がチーム内で共有されている"
+    ],
+    action:"5Sのルールを朝礼等で定期的に取り上げ、引き継ぎを徹底しましょう" }
+];
+
+var DEPARTMENTS = [
+  { key:"logistics",   name:"ロジスティック", person:"青木",       color:"var(--series-1)" },
+  { key:"factory2",    name:"第二工場",       person:"亀井",       color:"var(--series-2)" },
+  { key:"factory1",    name:"第一工場",       person:"松澤",       color:"var(--series-3)" },
+  { key:"sales",       name:"営業",           person:"鈴木（真美）", color:"var(--series-4)" },
+  { key:"gallery",     name:"ギャラリーA8T",   person:"石山",       color:"var(--series-5)" },
+  { key:"platemaking", name:"製版",           person:"庄子",       color:"var(--series-6)" }
+];
+
+var ORG_ACTIONS = [
+  "共有エリア（担当未確定の場所）の責任者を部署横断で明確化する",
+  "清掃担当・スケジュール表の未整備部署へ、好事例（置き場所表示・清掃表）を横展開する",
+  "繁忙期の物量増加を見込んだ通路・仮置きスペースのルールを事前に整備する",
+  "「見える化」の具体策を部署横断で持ち寄り、次回チェックまでに1つ以上試験導入する"
+];
+
+var QUARTER_MONTHS = [3,6,9,12];
+
+function esc(s){
+  return String(s==null?"":s).replace(/[&<>"']/g, function(c){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c];
+  });
+}
+function deptByKey(k){ for(var i=0;i<DEPARTMENTS.length;i++) if(DEPARTMENTS[i].key===k) return DEPARTMENTS[i]; return null; }
+function pad2(n){ return (n<10?"0":"")+n; }
+function monthLabel(y,m){ return y+"年"+m+"月"; }
+function monthKey(y,m){ return y+"-"+pad2(m); }
+function quarterOf(m){ return Math.ceil(m/3); }
+function quarterKey(y,m){ return y*4+quarterOf(m); }
+function mondayOf(d){
+  var day=d.getDay();
+  var diff = day===0 ? -6 : 1-day;
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()+diff);
+}
+function fmtMD(d){ return (d.getMonth()+1)+"/"+d.getDate(); }
+
+/* ---------- state ---------- */
+var STATE = { db:null, checklists:[], stamps:[], loaded:{checklists:false, stamps:false} };
+
+var toastTimer=null;
+function toast(msg){
+  var t=document.getElementById("toast");
+  t.textContent=msg;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(function(){ t.classList.remove("show"); }, 2600);
+}
+
+/* ---------- nav / routing ---------- */
+function setActiveView(){
+  var hash=(location.hash||"#report").replace("#","");
+  if(["report","check","stamp"].indexOf(hash)===-1) hash="report";
+  ["report","check","stamp"].forEach(function(v){
+    document.getElementById("view-"+v).classList.toggle("active", v===hash);
+  });
+  var links=document.querySelectorAll("#tabs a");
+  for(var i=0;i<links.length;i++){
+    links[i].classList.toggle("active", links[i].getAttribute("data-view")===hash);
+  }
+}
+window.addEventListener("hashchange", setActiveView);
+
+function renderTodayLabel(){
+  var d=new Date();
+  var w=["日","月","火","水","木","金","土"][d.getDay()];
+  document.getElementById("todayLabel").textContent =
+    d.getFullYear()+"年"+(d.getMonth()+1)+"月"+d.getDate()+"日（"+w+"）";
+}
+
+/* ========================================================
+   ENTRY FORM
+   ======================================================== */
+var formScores = {}; // key -> [0..4,...]
+
+function findExistingEntry(deptKey, year, month){
+  if(!STATE.loaded.checklists) return null;
+  var found=null;
+  STATE.checklists.forEach(function(r){
+    if(r.departmentKey===deptKey && r.year===year && r.month===month) found=r;
+  });
+  return found;
+}
+
+function applyEntryToForm(rec){
+  CATEGORIES.forEach(function(cat){
+    var arr = rec && rec.items && rec.items[cat.key] ? rec.items[cat.key].slice() : [null,null,null,null,null];
+    formScores[cat.key] = arr;
+    var section=document.querySelector('.cat-section[data-cat="'+cat.key+'"]');
+    if(section){
+      var rows=section.querySelectorAll(".item-row");
+      arr.forEach(function(v, idx){
+        if(!rows[idx]) return;
+        var btns=rows[idx].querySelectorAll("button");
+        for(var i=0;i<btns.length;i++) btns[i].classList.toggle("sel", +btns[i].getAttribute("data-val")===v);
+      });
+    }
+  });
+  document.getElementById("f-comment").value = rec && rec.comment ? rec.comment : "";
+  if(rec && rec.person) document.getElementById("f-person").value = rec.person;
+  updateFormTotals();
+}
+
+function refreshEntryForExisting(){
+  var deptSel=document.getElementById("f-dept");
+  if(!deptSel) return;
+  var deptKey=deptSel.value;
+  var year=+document.getElementById("f-year").value;
+  var month=+document.getElementById("f-month").value;
+  var rec=findExistingEntry(deptKey, year, month);
+  applyEntryToForm(rec);
+  var notice=document.getElementById("f-editnotice");
+  if(notice){
+    if(!rec){
+      notice.textContent="";
+    } else if(rec.items){
+      notice.textContent="この部署・年月はすでに記録済みです（合計"+rec.total+"点）。回答内容を読み込みました。修正して送信すると上書き保存されます。";
+    } else {
+      notice.textContent="この部署・年月は合計"+rec.total+"点で記録済みですが、項目ごとの回答データは保存されていないため自動入力できません。（下の25項目はすべて未回答のままです。）25項目すべてに回答して送信すると、この記録が詳細付きで上書きされます。";
+    }
+  }
+}
+
+function buildEntryForm(){
+  var deptSel=document.getElementById("f-dept");
+  deptSel.innerHTML = DEPARTMENTS.map(function(d){ return '<option value="'+d.key+'">'+esc(d.name)+'</option>'; }).join("");
+
+  var ySel=document.getElementById("f-year");
+  var now=new Date(); var y0=now.getFullYear();
+  var yopts=[];
+  for(var y=y0-1;y<=y0+1;y++) yopts.push('<option value="'+y+'"'+(y===y0?" selected":"")+'>'+y+"年</option>");
+  ySel.innerHTML=yopts.join("");
+
+  var mSel=document.getElementById("f-month");
+  var curM=now.getMonth()+1;
+  var defaultQM=null;
+  for(var qi=0;qi<QUARTER_MONTHS.length;qi++){ if(QUARTER_MONTHS[qi]>=curM){ defaultQM=QUARTER_MONTHS[qi]; break; } }
+  if(defaultQM==null) defaultQM=12;
+  var mopts=[];
+  QUARTER_MONTHS.forEach(function(m){ mopts.push('<option value="'+m+'"'+(m===defaultQM?" selected":"")+'>'+m+"月</option>"); });
+  mSel.innerHTML=mopts.join("");
+
+  deptSel.addEventListener("change", function(){
+    var d=deptByKey(deptSel.value);
+    document.getElementById("f-person").value = d ? d.person : "";
+    refreshEntryForExisting();
+  });
+  ySel.addEventListener("change", refreshEntryForExisting);
+  mSel.addEventListener("change", refreshEntryForExisting);
+  deptSel.dispatchEvent(new Event("change"));
+
+  var host=document.getElementById("catSections");
+  host.innerHTML = CATEGORIES.map(function(cat){
+    formScores[cat.key] = [null,null,null,null,null];
+    var rows = cat.items.map(function(text,idx){
+      var btns=[0,1,2,3,4].map(function(v){
+        return '<button type="button" data-cat="'+cat.key+'" data-idx="'+idx+'" data-val="'+v+'">'+v+'</button>';
+      }).join("");
+      return '<div class="item-row"><div class="item-text">'+esc(text)+'</div><div class="seg">'+btns+'</div></div>';
+    }).join("");
+    return '<div class="cat-section" data-cat="'+cat.key+'">'+
+      '<div class="cat-head">'+
+        '<span class="tag" style="background:'+cat.color+'">'+esc(cat.name)+' / '+esc(cat.en)+'</span>'+
+        '<span class="desc">'+esc(cat.desc)+'</span>'+
+        '<span class="subtotal num" data-subtotal="'+cat.key+'">0 / 20点</span>'+
+      '</div>'+
+      rows+
+    '</div>';
+  }).join("");
+
+  host.addEventListener("click", function(e){
+    var btn=e.target.closest("button[data-cat]");
+    if(!btn) return;
+    var cat=btn.getAttribute("data-cat"), idx=+btn.getAttribute("data-idx"), val=+btn.getAttribute("data-val");
+    formScores[cat][idx]=val;
+    var section=host.querySelector('.cat-section[data-cat="'+cat+'"]');
+    var segs=section.querySelectorAll('.item-row')[idx].querySelectorAll("button");
+    for(var i=0;i<segs.length;i++) segs[i].classList.toggle("sel", +segs[i].getAttribute("data-val")===val);
+    updateFormTotals();
+  });
+
+  updateFormTotals();
+  refreshEntryForExisting();
+}
+
+function updateFormTotals(){
+  var total=0, allAnswered=true;
+  CATEGORIES.forEach(function(cat){
+    var arr=formScores[cat.key];
+    var sub=0, any=false;
+    arr.forEach(function(v){ if(v==null) allAnswered=false; else { sub+=v; any=true; } });
+    total+=sub;
+    var el=document.querySelector('[data-subtotal="'+cat.key+'"]');
+    if(el) el.textContent = sub+" / 20点";
+  });
+  document.getElementById("f-total").textContent = total+" / 100点";
+  document.getElementById("f-submit").disabled = !allAnswered;
+}
+
+document.getElementById("f-submit").addEventListener("click", async function(){
+  var btn=this;
+  var deptKey=document.getElementById("f-dept").value;
+  var dept=deptByKey(deptKey);
+  var year=+document.getElementById("f-year").value;
+  var month=+document.getElementById("f-month").value;
+  var person=document.getElementById("f-person").value.trim() || dept.person;
+  var comment=document.getElementById("f-comment").value.trim();
+
+  var subtotals={}, items={};
+  CATEGORIES.forEach(function(cat){
+    items[cat.key]=formScores[cat.key].slice();
+    subtotals[cat.key]=formScores[cat.key].reduce(function(a,b){return a+b;},0);
+  });
+  var total=Object.keys(subtotals).reduce(function(a,k){return a+subtotals[k];},0);
+
+  var statusEl=document.getElementById("f-status");
+  if(!STATE.db){ statusEl.textContent="データベースに接続できていません。しばらくして再度お試しください。"; return; }
+
+  btn.disabled=true; statusEl.textContent="保存しています…";
+  try{
+    var docId = deptKey+"_"+monthKey(year,month);
+    await STATE.db.doc("checklists/"+docId).set({
+      department: dept.name,
+      departmentKey: deptKey,
+      person: person,
+      year: year,
+      month: month,
+      items: items,
+      subtotals: subtotals,
+      total: total,
+      comment: comment,
+      createdAt: Date.now()
+    });
+    statusEl.textContent="保存しました。最新の内容を読み込んでいます…";
+    toast(dept.name+"　"+year+"年"+month+"月の記録を保存しました（合計"+total+"点）");
+    location.hash="#report";
+    setTimeout(function(){ location.reload(); }, 700);
+    return;
+  }catch(err){
+    statusEl.textContent="保存に失敗しました。時間をおいて再度お試しください。";
+  }finally{
+    btn.disabled=false;
+  }
+});
+
+/* ========================================================
+   STAMP VIEW
+   ======================================================== */
+var selectedChip=null;
+var feedConfirmId=null, feedConfirmTimer=null;
+function buildStampView(){
+  var deptSel=document.getElementById("s-dept");
+  deptSel.innerHTML = DEPARTMENTS.map(function(d){ return '<option value="'+d.key+'">'+esc(d.name)+'</option>'; }).join("");
+  deptSel.addEventListener("change", function(){
+    var d=deptByKey(deptSel.value);
+    document.getElementById("s-person").placeholder = d ? "氏名（任意・例："+d.person+"）" : "氏名（任意）";
+  });
+  deptSel.dispatchEvent(new Event("change"));
+
+  var chipHost=document.getElementById("stampChips");
+  chipHost.innerHTML = CATEGORIES.map(function(c){ return '<button type="button" class="chip" data-cat="'+c.key+'">'+esc(c.name)+'</button>'; }).join("");
+  chipHost.addEventListener("click", function(e){
+    var chip=e.target.closest(".chip"); if(!chip) return;
+    var cat=chip.getAttribute("data-cat");
+    var already = selectedChip===cat;
+    selectedChip = already? null: cat;
+    chipHost.querySelectorAll(".chip").forEach(function(c){ c.classList.toggle("sel", c.getAttribute("data-cat")===selectedChip); });
+  });
+
+  document.getElementById("stampBtn").addEventListener("click", submitStamp);
+  initFeedUndo();
+}
+
+async function submitStamp(){
+  var statusEl=document.getElementById("s-status");
+  if(!STATE.db){ statusEl.textContent="データベースに接続できていません。しばらくして再度お試しください。"; return; }
+  var deptKey=document.getElementById("s-dept").value;
+  var dept=deptByKey(deptKey);
+  var person=document.getElementById("s-person").value.trim();
+  var note=document.getElementById("s-note").value.trim();
+  var now=new Date();
+  var dateStr = now.getFullYear()+"-"+pad2(now.getMonth()+1)+"-"+pad2(now.getDate());
+  var id = "stamp_"+now.getTime()+"_"+Math.random().toString(36).slice(2,8);
+
+  statusEl.textContent="記録しています…";
+  try{
+    await STATE.db.doc("stamps/"+id).set({
+      department: dept.name,
+      departmentKey: deptKey,
+      person: person,
+      category: selectedChip,
+      note: note,
+      date: dateStr,
+      createdAt: now.getTime()
+    });
+    statusEl.textContent="記録しました。最新の内容を読み込んでいます…";
+    document.getElementById("s-note").value="";
+    toast("スタンプを記録しました！お疲れさまです 🙌".replace(" 🙌",""));
+    setTimeout(function(){ location.reload(); }, 700);
+  }catch(err){
+    statusEl.textContent="記録に失敗しました。時間をおいて再度お試しください。";
+  }
+}
+
+function initFeedUndo(){
+  var feedHost=document.getElementById("feedList");
+  feedHost.addEventListener("click", async function(e){
+    var btn=e.target.closest(".feed-undo");
+    if(!btn) return;
+    var id=btn.getAttribute("data-id");
+    if(!id) return;
+    if(feedConfirmId!==id){
+      feedConfirmId=id;
+      clearTimeout(feedConfirmTimer);
+      btn.textContent="本当に取り消す？";
+      btn.classList.add("confirm");
+      feedConfirmTimer=setTimeout(function(){
+        feedConfirmId=null;
+        btn.textContent="取り消す";
+        btn.classList.remove("confirm");
+      }, 4000);
+      return;
+    }
+    clearTimeout(feedConfirmTimer);
+    feedConfirmId=null;
+    if(!STATE.db){ return; }
+    btn.disabled=true;
+    btn.textContent="削除中…";
+    try{
+      await STATE.db.doc("stamps/"+id).delete();
+      toast("スタンプ記録を取り消しました");
+    }catch(err){
+      btn.disabled=false;
+      btn.textContent="取り消す";
+      btn.classList.remove("confirm");
+      toast("取り消しに失敗しました");
+    }
+  });
+}
+
+/* ========================================================
+   DATA HELPERS
+   ======================================================== */
+function latestByDept(list){
+  var map={};
+  list.forEach(function(r){
+    var k=r.departmentKey;
+    if(!map[k] || (r.year*100+r.month) > (map[k].year*100+map[k].month)) map[k]=r;
+  });
+  return map;
+}
+function prevByDept(list, latestMap){
+  var map={};
+  Object.keys(latestMap).forEach(function(k){
+    var latest=latestMap[k];
+    var rows=list.filter(function(r){ return r.departmentKey===k && (r.year*100+r.month) < (latest.year*100+latest.month); });
+    rows.sort(function(a,b){ return (b.year*100+b.month)-(a.year*100+a.month); });
+    if(rows.length) map[k]=rows[0];
+  });
+  return map;
+}
+function statusOfTotal(total){
+  if(total>=60) return {level:"good", label:"良好"};
+  if(total>=40) return {level:"warning", label:"要注意"};
+  return {level:"critical", label:"要対策"};
+}
+function daysBetween(dateStr, ref){
+  var a=new Date(dateStr+"T00:00:00");
+  var b=new Date(ref.getFullYear(),ref.getMonth(),ref.getDate());
+  return Math.round((b-a)/86400000);
+}
+
+/* ========================================================
+   REPORT RENDER
+   ======================================================== */
+function renderReport(){
+  renderReminders();
+  renderTiles();
+  renderTrendChart();
+  renderDeptGrid();
+  renderOrgActions();
+  renderTableView();
+}
+
+function renderOrgActions(){
+  document.getElementById("orgActionsCard").innerHTML =
+    "<ul style='margin:0; padding-left:18px; display:flex; flex-direction:column; gap:8px; font-size:13px; line-height:1.6;'>"+
+    ORG_ACTIONS.map(function(a){ return "<li>"+esc(a)+"</li>"; }).join("")+
+    "</ul>";
+}
+
+function renderReminders(){
+  var host=document.getElementById("reminderBanners");
+  if(!STATE.loaded.checklists){ host.innerHTML=""; return; }
+  var latest=latestByDept(STATE.checklists);
+  var now=new Date(); var curQKey=quarterKey(now.getFullYear(), now.getMonth()+1);
+  var missing=[];
+  DEPARTMENTS.forEach(function(d){
+    var r=latest[d.key];
+    if(!r){ missing.push(d.name+"（記録なし）"); return; }
+    var rqk=quarterKey(r.year, r.month);
+    if(rqk<curQKey){
+      missing.push(d.name+"（最終提出："+monthLabel(r.year,r.month)+"）");
+    }
+  });
+  var html="";
+  if(missing.length){
+    html+='<div class="banner warn"><div class="dot"></div><div><b>今四半期のチェックシートが未提出の部署があります</b><ul>'+
+      missing.map(function(m){ return "<li>"+esc(m)+"</li>"; }).join("")+
+      "</ul>「チェックシート入力」タブから記入をお願いします。</div></div>";
+  }
+  host.innerHTML = html;
+}
+
+function renderTiles(){
+  var tilesHost=document.getElementById("summaryTiles");
+  if(!STATE.loaded.checklists || !STATE.loaded.stamps){ return; }
+  var latest=latestByDept(STATE.checklists);
+  var keys=Object.keys(latest);
+  var avg = keys.length ? Math.round(keys.reduce(function(a,k){return a+latest[k].total;},0)/keys.length*10)/10 : null;
+  var followUp = keys.filter(function(k){ return statusOfTotal(latest[k].total).level!=="good"; }).length;
+
+  var today=new Date();
+  var todayStr=today.getFullYear()+"-"+pad2(today.getMonth()+1)+"-"+pad2(today.getDate());
+  var todayStamps = STATE.stamps.filter(function(s){ return s.date===todayStr; }).length;
+
+  tilesHost.innerHTML =
+    '<div class="tile"><div class="label">全社平均スコア（最新回）</div><div class="value num">'+(avg==null?"—":avg)+(avg==null?"":'<small> / 100点</small>')+'</div></div>'+
+    '<div class="tile"><div class="label">記録のある部署</div><div class="value num">'+keys.length+'<small> / '+DEPARTMENTS.length+'</small></div></div>'+
+    '<div class="tile"><div class="label">本日のスタンプ数</div><div class="value num">'+todayStamps+'<small> 件</small></div></div>'+
+    '<div class="tile"><div class="label">要フォロー部署</div><div class="value num" style="color:'+(followUp>0?"var(--status-critical)":"inherit")+'">'+followUp+'<small> 部署</small></div></div>';
+}
+
+/* ---- trend line chart (SVG) ---- */
+function renderTrendChart(){
+  var host=document.getElementById("trendChartHost");
+  if(!STATE.loaded.checklists) return;
+  if(!STATE.checklists.length){
+    host.innerHTML='<div class="empty-state">まだチェックシートの記録がありません。「チェックシート入力」から最初の記録を登録しましょう。</div>';
+    return;
+  }
+  // collect sorted distinct months
+  var monthSet={};
+  STATE.checklists.forEach(function(r){ monthSet[monthKey(r.year,r.month)]={y:r.year,m:r.month}; });
+  var months=Object.keys(monthSet).sort().map(function(k){ return monthSet[k]; });
+
+  var isNarrow = host.clientWidth < 520;
+  var W=900,H=300, padL=36,padR=(isNarrow?20:86),padT=16,padB=30;
+  var plotW=W-padL-padR, plotH=H-padT-padB;
+  function X(i){ return padL + (months.length<=1?plotW/2:plotW*i/(months.length-1)); }
+  function Y(v){ return padT + plotH*(1-v/100); }
+
+  var byDept={};
+  DEPARTMENTS.forEach(function(d){ byDept[d.key]=[]; });
+  months.forEach(function(mo,i){
+    DEPARTMENTS.forEach(function(d){
+      var rec=STATE.checklists.find(function(r){ return r.departmentKey===d.key && r.year===mo.y && r.month===mo.m; });
+      byDept[d.key].push(rec? rec.total : null);
+    });
+  });
+
+  var gridLines=[0,20,40,60,80,100].map(function(v){
+    return '<line x1="'+padL+'" x2="'+(W-padR)+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="var(--grid)" stroke-width="1"/>'+
+      '<text x="'+(padL-8)+'" y="'+(Y(v)+4)+'" text-anchor="end" font-size="11" fill="var(--ink-2)" font-family="IBM Plex Mono, monospace">'+v+'</text>';
+  }).join("");
+
+  var monthTicks=months.map(function(mo,i){
+    return '<text x="'+X(i)+'" y="'+(H-padB+20)+'" text-anchor="middle" font-size="11" fill="var(--ink-2)">'+mo.m+'月</text>';
+  }).join("");
+
+  // end-label collision avoidance: collect final values, sort, nudge
+  var ends=DEPARTMENTS.map(function(d){
+    var vals=byDept[d.key];
+    var lastIdx=-1;
+    for(var i=vals.length-1;i>=0;i--) if(vals[i]!=null){ lastIdx=i; break; }
+    return lastIdx===-1? null : {dept:d, idx:lastIdx, val:vals[lastIdx], y:Y(vals[lastIdx])};
+  }).filter(Boolean);
+  ends.sort(function(a,b){ return a.y-b.y; });
+  for(var i=1;i<ends.length;i++){
+    if(ends[i].y - ends[i-1].y < 14) ends[i].y = ends[i-1].y+14;
+  }
+  // legend (always shown; doubles as the accessible key, and the only identity cue on narrow screens where end-labels are hidden)
+  var legendHtml = DEPARTMENTS.map(function(d){
+    var vals=byDept[d.key];
+    var last=null;
+    for(var i=vals.length-1;i>=0;i--) if(vals[i]!=null){ last=vals[i]; break; }
+    if(last==null) return "";
+    return '<span class="key"><span class="sw" style="background:'+d.color+'"></span>'+esc(d.name)+' <b class="num">'+last+'</b></span>';
+  }).join("");
+
+  var paths="", points="", labels="";
+  DEPARTMENTS.forEach(function(d){
+    var vals=byDept[d.key];
+    var pts=[];
+    vals.forEach(function(v,i){ if(v!=null) pts.push(X(i)+","+Y(v)); });
+    if(pts.length>1) paths += '<polyline points="'+pts.join(" ")+'" fill="none" stroke="'+d.color+'" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+    vals.forEach(function(v,i){
+      if(v!=null) points += '<circle class="pt" data-dept="'+d.key+'" data-i="'+i+'" cx="'+X(i)+'" cy="'+Y(v)+'" r="4.5" fill="'+d.color+'" stroke="var(--bg-surface)" stroke-width="1.5"/>';
+    });
+  });
+  if(!isNarrow){
+    ends.forEach(function(e){
+      var realX=X(e.idx);
+      labels += '<line x1="'+(realX+5)+'" y1="'+Y(e.val)+'" x2="'+(W-padR+8)+'" y2="'+e.y+'" stroke="'+e.dept.color+'" stroke-width="1" opacity="0.4"/>'+
+        '<circle cx="'+(W-padR+8)+'" cy="'+e.y+'" r="3" fill="'+e.dept.color+'"/>'+
+        '<text x="'+(W-padR+14)+'" y="'+(e.y+4)+'" font-size="11.5" font-weight="700" fill="var(--ink-1)">'+esc(e.dept.name)+' <tspan fill="var(--ink-2)" font-weight="400">'+e.val+'</tspan></text>';
+    });
+  }
+
+  var svg = '<svg class="chart" viewBox="0 0 '+W+' '+H+'" id="trendSvg" role="img" aria-label="部署別合計スコア推移の折れ線グラフ">'+
+    gridLines + monthTicks +
+    '<line x1="'+padL+'" x2="'+(W-padR)+'" y1="'+Y(0)+'" y2="'+Y(0)+'" stroke="var(--baseline)" stroke-width="1.5"/>'+
+    paths + points + labels +
+    '<rect id="hoverCatcher" x="'+padL+'" y="'+padT+'" width="'+plotW+'" height="'+plotH+'" fill="transparent"/>'+
+    '<line id="crosshair" x1="0" y1="'+padT+'" x2="0" y2="'+(H-padB)+'" stroke="var(--ink-2)" stroke-width="1" stroke-dasharray="3,3" style="display:none"/>'+
+  '</svg>';
+
+  host.innerHTML = '<div class="chart-legend">'+legendHtml+'</div>' + svg;
+  var tooltip=document.getElementById("chartTooltip");
+  if(!tooltip){
+    tooltip=document.createElement("div");
+    tooltip.className="tooltip"; tooltip.id="chartTooltip";
+    host.appendChild(tooltip);
+  }
+
+  var svgEl=document.getElementById("trendSvg");
+  var catcher=document.getElementById("hoverCatcher");
+  var crosshair=document.getElementById("crosshair");
+
+  function handleMove(clientX, clientY){
+    var rect=svgEl.getBoundingClientRect();
+    var scale=W/rect.width;
+    var localX=(clientX-rect.left)*scale;
+    var idx=Math.round((localX-padL)/plotW*(months.length-1));
+    idx=Math.max(0, Math.min(months.length-1, idx));
+    var mo=months[idx];
+    crosshair.style.display="block";
+    crosshair.setAttribute("x1", X(idx)); crosshair.setAttribute("x2", X(idx));
+
+    var rows=DEPARTMENTS.map(function(d){ return {d:d, v:byDept[d.key][idx]}; }).filter(function(r){return r.v!=null;});
+    rows.sort(function(a,b){ return b.v-a.v; });
+    var html='<div class="t-month">'+monthLabel(mo.y,mo.m)+'</div>'+
+      rows.map(function(r){ return '<div class="t-row"><span class="sw" style="background:'+r.d.color+'"></span>'+esc(r.d.name)+'：<b class="num">'+r.v+'</b></div>'; }).join("");
+    tooltip.innerHTML=html;
+    tooltip.style.display="block";
+    var hostRect=host.getBoundingClientRect();
+    tooltip.style.left=(clientX-hostRect.left)+"px";
+    tooltip.style.top=(clientY-hostRect.top)+"px";
+  }
+  catcher.addEventListener("mousemove", function(e){ handleMove(e.clientX, e.clientY); });
+  catcher.addEventListener("mouseleave", function(){ tooltip.style.display="none"; crosshair.style.display="none"; });
+  catcher.addEventListener("touchstart", function(e){ var t=e.touches[0]; handleMove(t.clientX,t.clientY); }, {passive:true});
+  catcher.addEventListener("touchmove", function(e){ var t=e.touches[0]; handleMove(t.clientX,t.clientY); }, {passive:true});
+}
+
+/* ---- department cards ---- */
+function renderDeptGrid(){
+  var grid=document.getElementById("deptGrid");
+  if(!STATE.loaded.checklists) return;
+  var latest=latestByDept(STATE.checklists);
+  var prev=prevByDept(STATE.checklists, latest);
+
+  grid.innerHTML = DEPARTMENTS.map(function(d){
+    var rec=latest[d.key];
+    if(!rec){
+      return '<div class="deptcard"><div class="dc-head"><div><div class="dc-title">'+esc(d.name)+'</div><div class="dc-person">担当：'+esc(d.person)+'</div></div></div>'+
+        '<div class="dc-empty">まだチェックシートの記録がありません。</div></div>';
+    }
+    var st=statusOfTotal(rec.total);
+    var pr=prev[d.key];
+    var deltaHtml="";
+    if(pr){
+      var delta=Math.round((rec.total-pr.total)*10)/10;
+      deltaHtml='<div class="delta '+(delta>=0?"up":"down")+'">'+(delta>=0?"▲ +":"▼ ")+delta+'</div>';
+    }
+    var bars=CATEGORIES.map(function(cat){
+      var v=rec.subtotals[cat.key];
+      var pct=Math.round(v/20*100);
+      return '<div class="bar-row"><div class="cat-label">'+esc(cat.name)+'</div>'+
+        '<div class="bar-track"><div class="bar-fill" style="width:'+pct+'%; background:'+cat.color+'"></div></div>'+
+        '<div class="val num">'+v+'/20</div></div>';
+    }).join("");
+
+    // find lowest category for action suggestion
+    var minKey=null, minVal=99;
+    CATEGORIES.forEach(function(cat){ if(rec.subtotals[cat.key]<minVal){ minVal=rec.subtotals[cat.key]; minKey=cat.key; } });
+    var action, actionLevel;
+    if(minVal>=16){ action="高水準を維持しています。改善事例を他部署へ共有しましょう。"; actionLevel="good"; }
+    else {
+      var cat=CATEGORIES.find(function(c){return c.key===minKey;});
+      action=cat.action;
+      actionLevel= minVal<10? "critical":"warning";
+    }
+
+    return '<div class="deptcard">'+
+      '<div class="dc-head">'+
+        '<div><div class="dc-title">'+esc(d.name)+'</div><div class="dc-person">担当：'+esc(rec.person||d.person)+' ・ '+monthLabel(rec.year,rec.month)+'</div></div>'+
+        '<div class="dc-score"><div class="n num">'+rec.total+'</div>'+deltaHtml+'</div>'+
+      '</div>'+
+      '<span class="status-pill '+st.level+'"><span class="d" style="background:currentColor"></span>'+st.label+'</span>'+
+      '<div class="bar-list">'+bars+'</div>'+
+      (rec.comment? '<div class="dc-comment">'+esc(rec.comment)+'</div>' : '')+
+      '<div class="dc-action '+actionLevel+'"><b>次の行動：</b>'+esc(action)+'</div>'+
+    '</div>';
+  }).join("");
+}
+
+function renderTableView(){
+  var card=document.getElementById("tableViewCard");
+  if(!STATE.loaded.checklists) return;
+  if(!STATE.checklists.length){ card.innerHTML='<div class="empty-state">記録がありません。</div>'; return; }
+  var rows=STATE.checklists.slice().sort(function(a,b){
+    if(a.departmentKey!==b.departmentKey) return a.departmentKey<b.departmentKey?-1:1;
+    return (a.year*100+a.month)-(b.year*100+b.month);
+  });
+  var html='<table class="datatable"><thead><tr><th>部署</th><th>年月</th><th>整理</th><th>整頓</th><th>清掃</th><th>清潔</th><th>躾</th><th>合計</th></tr></thead><tbody>'+
+    rows.map(function(r){
+      return '<tr><td>'+esc(r.department)+'</td><td>'+monthLabel(r.year,r.month)+'</td>'+
+        CATEGORIES.map(function(c){ return '<td class="num">'+r.subtotals[c.key]+'</td>'; }).join("")+
+        '<td class="num"><b>'+r.total+'</b></td></tr>';
+    }).join("")+
+  '</tbody></table>';
+  card.innerHTML=html;
+}
+
+document.getElementById("toggleTableBtn").addEventListener("click", function(){
+  var card=document.getElementById("tableViewCard");
+  var showing = card.style.display!=="none";
+  card.style.display = showing? "none":"block";
+  this.textContent = "表ですべての記録を見る "+(showing? "▾":"▴");
+});
+
+/* ========================================================
+   STAMP-SIDE RENDER
+   ======================================================== */
+function renderStampSide(){
+  if(!STATE.loaded.stamps) return;
+  var today=new Date();
+  var todayStr=today.getFullYear()+"-"+pad2(today.getMonth()+1)+"-"+pad2(today.getDate());
+  var weekStart=mondayOf(today);
+  var weekEnd=new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate()+6);
+  var weekStartStr=weekStart.getFullYear()+"-"+pad2(weekStart.getMonth()+1)+"-"+pad2(weekStart.getDate());
+  var weekEndStr=weekEnd.getFullYear()+"-"+pad2(weekEnd.getMonth()+1)+"-"+pad2(weekEnd.getDate());
+  var weekLabelEl=document.getElementById("weekRangeLabel");
+  if(weekLabelEl) weekLabelEl.textContent="（"+fmtMD(weekStart)+"〜"+fmtMD(weekEnd)+"）";
+
+  // not stamped today
+  var stampedToday={};
+  STATE.stamps.forEach(function(s){ if(s.date===todayStr) stampedToday[s.departmentKey]=true; });
+  var notStamped=DEPARTMENTS.filter(function(d){ return !stampedToday[d.key]; });
+  var nsCard=document.getElementById("notStampedCard");
+  nsCard.innerHTML = notStamped.length
+    ? '<div class="row">'+notStamped.map(function(d){ return '<span class="status-pill warning"><span class="d" style="background:currentColor"></span>'+esc(d.name)+'</span>'; }).join("")+'</div>'
+    : '<div class="dc-action good"><b>✓</b> 全部署が本日スタンプ済みです！</div>';
+
+  // weekly counts per dept (Mon-Sun)
+  var counts={};
+  DEPARTMENTS.forEach(function(d){ counts[d.key]=0; });
+  STATE.stamps.forEach(function(s){ if(s.date && s.date>=weekStartStr && s.date<=weekEndStr && counts[s.departmentKey]!=null) counts[s.departmentKey]++; });
+  document.getElementById("streakGrid").innerHTML = DEPARTMENTS.map(function(d){
+    return '<div class="streak-tile"><span class="nm">'+esc(d.name)+'</span><span class="sc num">'+counts[d.key]+'件 / 今週</span></div>';
+  }).join("");
+
+  // feed
+  var feedHost=document.getElementById("feedList");
+  var sorted=STATE.stamps.slice().sort(function(a,b){ return b.createdAt-a.createdAt; }).slice(0,30);
+  if(!sorted.length){
+    feedHost.innerHTML='<div class="empty-state">まだ記録がありません。最初のスタンプを押してみましょう。</div>';
+  } else {
+    feedHost.innerHTML = sorted.map(function(s){
+      var d=deptByKey(s.departmentKey);
+      var cat=CATEGORIES.find(function(c){return c.key===s.category;});
+      var dt=new Date(s.createdAt);
+      var timeStr=pad2(dt.getHours())+":"+pad2(dt.getMinutes());
+      return '<div class="feed-row">'+
+        '<div class="feed-line1"><span class="feed-dot" style="background:'+(d?d.color:"var(--ink-2)")+'"></span>'+
+        '<span class="feed-dept">'+esc(d?d.name:s.departmentKey)+'</span>'+
+        '<span class="feed-time">'+s.date+' '+timeStr+'</span>'+
+        (s._id? '<button type="button" class="feed-undo" data-id="'+esc(s._id)+'">取り消す</button>':'')+
+        '</div>'+
+        ((s.person||cat||s.note)? '<div class="feed-line2">'+
+          (s.person? '<span class="feed-note">'+esc(s.person)+'</span>':'')+
+          (cat? '<span class="feed-note">'+esc(cat.name)+'</span>':'')+
+          (s.note? '<span class="feed-note">— '+esc(s.note)+'</span>':'')+
+        '</div>' : '')+
+      '</div>';
+    }).join("");
+  }
+
+  // also reflect today's stamp count on report tile if report already loaded
+  if(STATE.loaded.checklists) renderTiles();
+}
+
+/* ========================================================
+   DB INIT (Firebase Firestore, compat SDK)
+   ======================================================== */
+function parseDocs(snap){
+  var out=[];
+  snap.docs.forEach(function(d){
+    var data=d.data();
+    data._id=d.id;
+    out.push(data);
+  });
+  return out;
+}
+
+async function initDB(){
+  var loadTimer=setTimeout(function(){
+    document.getElementById("trendChartHost").innerHTML='<div class="empty-state">データの読み込みに時間がかかっています…</div>';
+  }, 10000);
+
+  var db=null;
+  try{
+    firebase.initializeApp(FIREBASE_CONFIG);
+    db = firebase.firestore();
+  }catch(e){ db=null; }
+  STATE.db=db;
+
+  if(!db){
+    clearTimeout(loadTimer);
+    document.getElementById("trendChartHost").innerHTML='<div class="empty-state">このビューではデータの保存・共有機能を利用できません。</div>';
+    document.getElementById("f-status").textContent="データベースに接続できていません。";
+    document.getElementById("s-status").textContent="データベースに接続できていません。";
+    return;
+  }
+
+  db.collection("checklists").onSnapshot(function(snap){
+    clearTimeout(loadTimer);
+    STATE.checklists = parseDocs(snap);
+    STATE.loaded.checklists = true;
+    renderReport();
+    refreshEntryForExisting();
+  }, function(){ clearTimeout(loadTimer); });
+
+  db.collection("stamps").onSnapshot(function(snap){
+    clearTimeout(loadTimer);
+    STATE.stamps = parseDocs(snap);
+    STATE.loaded.stamps = true;
+    renderStampSide();
+    if(STATE.loaded.checklists) renderTiles();
+  }, function(){ clearTimeout(loadTimer); });
+}
+
+var resizeTimer=null;
+window.addEventListener("resize", function(){
+  clearTimeout(resizeTimer);
+  resizeTimer=setTimeout(function(){ if(STATE.loaded.checklists) renderTrendChart(); }, 200);
+});
+
+/* ---------- boot ---------- */
+renderTodayLabel();
+setActiveView();
+buildEntryForm();
+buildStampView();
+renderOrgActions();
+initDB();
+
+})();
+</script>
+</body>
+</html>
