@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>AZOTH 5S活動ポータル</title>
-<meta name="description" content="AZOTHの5S活動（整理・整頓・清掃・清潔・躾）を記録し共有する社内ポータル。部署別の四半期チェックシート（年4回：3・6・9・12月）をフォームで入力してスコアを自動集計し、折れ線グラフと部署カードで進捗レポートを表示する。毎日の5S活動をワンタップで記録するスタンプ機能（週単位で集計）と、未提出・未実施を知らせるリマインド表示、スコアが低い項目への次の行動提案も備える。">
+<meta name="description" content="AZOTHの5S活動（整理・整頓・清掃・清潔・躾）を記録し共有する社内ポータル。部署別の四半期チェックシート（年4回：3・6・9・12月）をフォームで入力してスコアを自動集計し、折れ線グラフと部署カードで進捗レポートを表示する。未提出・未実施を知らせるリマインド表示、スコアが低い項目への次の行動提案も備える。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&family=Noto+Sans+JP:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
@@ -305,7 +305,6 @@ footer.appfoot{ text-align:center; color:var(--ink-2); font-size:11.5px; padding
     <nav class="tabs" id="tabs">
       <a href="#report" data-view="report">レポート</a>
       <a href="#check" data-view="check">チェックシート入力</a>
-      <a href="#stamp" data-view="stamp">今日のスタンプ</a>
     </nav>
   </div>
 </div>
@@ -320,7 +319,6 @@ footer.appfoot{ text-align:center; color:var(--ink-2); font-size:11.5px; padding
     <div class="tiles" id="summaryTiles" style="margin-top:16px;">
       <div class="tile"><div class="label">全社平均スコア（最新回）</div><div class="value loading-skel" style="width:60%"></div></div>
       <div class="tile"><div class="label">記録のある部署</div><div class="value loading-skel" style="width:60%"></div></div>
-      <div class="tile"><div class="label">本日のスタンプ数</div><div class="value loading-skel" style="width:60%"></div></div>
       <div class="tile"><div class="label">要フォロー部署</div><div class="value loading-skel" style="width:60%"></div></div>
     </div>
 
@@ -397,39 +395,9 @@ footer.appfoot{ text-align:center; color:var(--ink-2); font-size:11.5px; padding
     </div>
   </section>
 
-  <!-- ===================== STAMP VIEW ===================== -->
-  <section class="view" id="view-stamp">
-    <div class="card stamp-hero">
-      <div class="disp" style="font-size:15px; font-weight:700;">今日5S活動をやったらタップ！</div>
-      <button class="stamp-btn" id="stampBtn">5S<br>スタンプ</button>
-      <div class="stamp-chips" id="stampChips"></div>
-      <div class="stamp-who">
-        <select id="s-dept"></select>
-        <input type="text" id="s-person" placeholder="氏名（任意）">
-      </div>
-      <input type="text" id="s-note" placeholder="ひとこと（任意）例：通路の段ボールを片付けた" style="max-width:420px;">
-      <div class="hint" id="s-status"></div>
-    </div>
-
-    <section class="block">
-      <h2>本日スタンプがまだの部署</h2>
-      <div class="card" id="notStampedCard"><div class="loading-skel" style="height:24px;"></div></div>
-    </section>
-
-    <section class="block">
-      <h2>今週のスタンプ数（部署別） <span class="sub" id="weekRangeLabel"></span></h2>
-      <div class="card streak-grid" id="streakGrid"><div class="loading-skel" style="height:24px;"></div></div>
-    </section>
-
-    <section class="block">
-      <h2>最近の活動フィード</h2>
-      <div class="card feed" id="feedList"><div class="empty-state">まだ記録がありません。最初のスタンプを押してみましょう。</div></div>
-    </section>
-  </section>
-
 </main>
 
-<footer class="appfoot">AZOTH 5S活動ポータル — 記入・スタンプの内容は社内で共有されます</footer>
+<footer class="appfoot">AZOTH 5S活動ポータル — 記入内容は社内で共有されます</footer>
 <div class="toast" id="toast"></div>
 
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
@@ -527,15 +495,9 @@ function monthLabel(y,m){ return y+"年"+m+"月"; }
 function monthKey(y,m){ return y+"-"+pad2(m); }
 function quarterOf(m){ return Math.ceil(m/3); }
 function quarterKey(y,m){ return y*4+quarterOf(m); }
-function mondayOf(d){
-  var day=d.getDay();
-  var diff = day===0 ? -6 : 1-day;
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate()+diff);
-}
-function fmtMD(d){ return (d.getMonth()+1)+"/"+d.getDate(); }
 
 /* ---------- state ---------- */
-var STATE = { db:null, checklists:[], stamps:[], loaded:{checklists:false, stamps:false} };
+var STATE = { db:null, checklists:[], loaded:{checklists:false} };
 
 var toastTimer=null;
 function toast(msg){
@@ -549,8 +511,8 @@ function toast(msg){
 /* ---------- nav / routing ---------- */
 function setActiveView(){
   var hash=(location.hash||"#report").replace("#","");
-  if(["report","check","stamp"].indexOf(hash)===-1) hash="report";
-  ["report","check","stamp"].forEach(function(v){
+  if(["report","check"].indexOf(hash)===-1) hash="report";
+  ["report","check"].forEach(function(v){
     document.getElementById("view-"+v).classList.toggle("active", v===hash);
   });
   var links=document.querySelectorAll("#tabs a");
@@ -743,101 +705,6 @@ document.getElementById("f-submit").addEventListener("click", async function(){
 });
 
 /* ========================================================
-   STAMP VIEW
-   ======================================================== */
-var selectedChip=null;
-var feedConfirmId=null, feedConfirmTimer=null;
-function buildStampView(){
-  var deptSel=document.getElementById("s-dept");
-  deptSel.innerHTML = DEPARTMENTS.map(function(d){ return '<option value="'+d.key+'">'+esc(d.name)+'</option>'; }).join("");
-  deptSel.addEventListener("change", function(){
-    var d=deptByKey(deptSel.value);
-    document.getElementById("s-person").placeholder = d ? "氏名（任意・例："+d.person+"）" : "氏名（任意）";
-  });
-  deptSel.dispatchEvent(new Event("change"));
-
-  var chipHost=document.getElementById("stampChips");
-  chipHost.innerHTML = CATEGORIES.map(function(c){ return '<button type="button" class="chip" data-cat="'+c.key+'">'+esc(c.name)+'</button>'; }).join("");
-  chipHost.addEventListener("click", function(e){
-    var chip=e.target.closest(".chip"); if(!chip) return;
-    var cat=chip.getAttribute("data-cat");
-    var already = selectedChip===cat;
-    selectedChip = already? null: cat;
-    chipHost.querySelectorAll(".chip").forEach(function(c){ c.classList.toggle("sel", c.getAttribute("data-cat")===selectedChip); });
-  });
-
-  document.getElementById("stampBtn").addEventListener("click", submitStamp);
-  initFeedUndo();
-}
-
-async function submitStamp(){
-  var statusEl=document.getElementById("s-status");
-  if(!STATE.db){ statusEl.textContent="データベースに接続できていません。しばらくして再度お試しください。"; return; }
-  var deptKey=document.getElementById("s-dept").value;
-  var dept=deptByKey(deptKey);
-  var person=document.getElementById("s-person").value.trim();
-  var note=document.getElementById("s-note").value.trim();
-  var now=new Date();
-  var dateStr = now.getFullYear()+"-"+pad2(now.getMonth()+1)+"-"+pad2(now.getDate());
-  var id = "stamp_"+now.getTime()+"_"+Math.random().toString(36).slice(2,8);
-
-  statusEl.textContent="記録しています…";
-  try{
-    await STATE.db.doc("stamps/"+id).set({
-      department: dept.name,
-      departmentKey: deptKey,
-      person: person,
-      category: selectedChip,
-      note: note,
-      date: dateStr,
-      createdAt: now.getTime()
-    });
-    statusEl.textContent="記録しました。最新の内容を読み込んでいます…";
-    document.getElementById("s-note").value="";
-    toast("スタンプを記録しました！お疲れさまです 🙌".replace(" 🙌",""));
-    setTimeout(function(){ location.reload(); }, 700);
-  }catch(err){
-    statusEl.textContent="記録に失敗しました。時間をおいて再度お試しください。";
-  }
-}
-
-function initFeedUndo(){
-  var feedHost=document.getElementById("feedList");
-  feedHost.addEventListener("click", async function(e){
-    var btn=e.target.closest(".feed-undo");
-    if(!btn) return;
-    var id=btn.getAttribute("data-id");
-    if(!id) return;
-    if(feedConfirmId!==id){
-      feedConfirmId=id;
-      clearTimeout(feedConfirmTimer);
-      btn.textContent="本当に取り消す？";
-      btn.classList.add("confirm");
-      feedConfirmTimer=setTimeout(function(){
-        feedConfirmId=null;
-        btn.textContent="取り消す";
-        btn.classList.remove("confirm");
-      }, 4000);
-      return;
-    }
-    clearTimeout(feedConfirmTimer);
-    feedConfirmId=null;
-    if(!STATE.db){ return; }
-    btn.disabled=true;
-    btn.textContent="削除中…";
-    try{
-      await STATE.db.doc("stamps/"+id).delete();
-      toast("スタンプ記録を取り消しました");
-    }catch(err){
-      btn.disabled=false;
-      btn.textContent="取り消す";
-      btn.classList.remove("confirm");
-      toast("取り消しに失敗しました");
-    }
-  });
-}
-
-/* ========================================================
    DATA HELPERS
    ======================================================== */
 function latestByDept(list){
@@ -913,20 +780,15 @@ function renderReminders(){
 
 function renderTiles(){
   var tilesHost=document.getElementById("summaryTiles");
-  if(!STATE.loaded.checklists || !STATE.loaded.stamps){ return; }
+  if(!STATE.loaded.checklists){ return; }
   var latest=latestByDept(STATE.checklists);
   var keys=Object.keys(latest);
   var avg = keys.length ? Math.round(keys.reduce(function(a,k){return a+latest[k].total;},0)/keys.length*10)/10 : null;
   var followUp = keys.filter(function(k){ return statusOfTotal(latest[k].total).level!=="good"; }).length;
 
-  var today=new Date();
-  var todayStr=today.getFullYear()+"-"+pad2(today.getMonth()+1)+"-"+pad2(today.getDate());
-  var todayStamps = STATE.stamps.filter(function(s){ return s.date===todayStr; }).length;
-
   tilesHost.innerHTML =
     '<div class="tile"><div class="label">全社平均スコア（最新回）</div><div class="value num">'+(avg==null?"—":avg)+(avg==null?"":'<small> / 100点</small>')+'</div></div>'+
     '<div class="tile"><div class="label">記録のある部署</div><div class="value num">'+keys.length+'<small> / '+DEPARTMENTS.length+'</small></div></div>'+
-    '<div class="tile"><div class="label">本日のスタンプ数</div><div class="value num">'+todayStamps+'<small> 件</small></div></div>'+
     '<div class="tile"><div class="label">要フォロー部署</div><div class="value num" style="color:'+(followUp>0?"var(--status-critical)":"inherit")+'">'+followUp+'<small> 部署</small></div></div>';
 }
 
@@ -1130,67 +992,6 @@ document.getElementById("toggleTableBtn").addEventListener("click", function(){
 });
 
 /* ========================================================
-   STAMP-SIDE RENDER
-   ======================================================== */
-function renderStampSide(){
-  if(!STATE.loaded.stamps) return;
-  var today=new Date();
-  var todayStr=today.getFullYear()+"-"+pad2(today.getMonth()+1)+"-"+pad2(today.getDate());
-  var weekStart=mondayOf(today);
-  var weekEnd=new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate()+6);
-  var weekStartStr=weekStart.getFullYear()+"-"+pad2(weekStart.getMonth()+1)+"-"+pad2(weekStart.getDate());
-  var weekEndStr=weekEnd.getFullYear()+"-"+pad2(weekEnd.getMonth()+1)+"-"+pad2(weekEnd.getDate());
-  var weekLabelEl=document.getElementById("weekRangeLabel");
-  if(weekLabelEl) weekLabelEl.textContent="（"+fmtMD(weekStart)+"〜"+fmtMD(weekEnd)+"）";
-
-  // not stamped today
-  var stampedToday={};
-  STATE.stamps.forEach(function(s){ if(s.date===todayStr) stampedToday[s.departmentKey]=true; });
-  var notStamped=DEPARTMENTS.filter(function(d){ return !stampedToday[d.key]; });
-  var nsCard=document.getElementById("notStampedCard");
-  nsCard.innerHTML = notStamped.length
-    ? '<div class="row">'+notStamped.map(function(d){ return '<span class="status-pill warning"><span class="d" style="background:currentColor"></span>'+esc(d.name)+'</span>'; }).join("")+'</div>'
-    : '<div class="dc-action good"><b>✓</b> 全部署が本日スタンプ済みです！</div>';
-
-  // weekly counts per dept (Mon-Sun)
-  var counts={};
-  DEPARTMENTS.forEach(function(d){ counts[d.key]=0; });
-  STATE.stamps.forEach(function(s){ if(s.date && s.date>=weekStartStr && s.date<=weekEndStr && counts[s.departmentKey]!=null) counts[s.departmentKey]++; });
-  document.getElementById("streakGrid").innerHTML = DEPARTMENTS.map(function(d){
-    return '<div class="streak-tile"><span class="nm">'+esc(d.name)+'</span><span class="sc num">'+counts[d.key]+'件 / 今週</span></div>';
-  }).join("");
-
-  // feed
-  var feedHost=document.getElementById("feedList");
-  var sorted=STATE.stamps.slice().sort(function(a,b){ return b.createdAt-a.createdAt; }).slice(0,30);
-  if(!sorted.length){
-    feedHost.innerHTML='<div class="empty-state">まだ記録がありません。最初のスタンプを押してみましょう。</div>';
-  } else {
-    feedHost.innerHTML = sorted.map(function(s){
-      var d=deptByKey(s.departmentKey);
-      var cat=CATEGORIES.find(function(c){return c.key===s.category;});
-      var dt=new Date(s.createdAt);
-      var timeStr=pad2(dt.getHours())+":"+pad2(dt.getMinutes());
-      return '<div class="feed-row">'+
-        '<div class="feed-line1"><span class="feed-dot" style="background:'+(d?d.color:"var(--ink-2)")+'"></span>'+
-        '<span class="feed-dept">'+esc(d?d.name:s.departmentKey)+'</span>'+
-        '<span class="feed-time">'+s.date+' '+timeStr+'</span>'+
-        (s._id? '<button type="button" class="feed-undo" data-id="'+esc(s._id)+'">取り消す</button>':'')+
-        '</div>'+
-        ((s.person||cat||s.note)? '<div class="feed-line2">'+
-          (s.person? '<span class="feed-note">'+esc(s.person)+'</span>':'')+
-          (cat? '<span class="feed-note">'+esc(cat.name)+'</span>':'')+
-          (s.note? '<span class="feed-note">— '+esc(s.note)+'</span>':'')+
-        '</div>' : '')+
-      '</div>';
-    }).join("");
-  }
-
-  // also reflect today's stamp count on report tile if report already loaded
-  if(STATE.loaded.checklists) renderTiles();
-}
-
-/* ========================================================
    DB INIT (Firebase Firestore, compat SDK)
    ======================================================== */
 function parseDocs(snap){
@@ -1220,7 +1021,6 @@ async function initDB(){
     clearTimeout(loadTimer);
     document.getElementById("trendChartHost").innerHTML='<div class="empty-state">このビューではデータの保存・共有機能を利用できません。</div>';
     document.getElementById("f-status").textContent="データベースに接続できていません。";
-    document.getElementById("s-status").textContent="データベースに接続できていません。";
     return;
   }
 
@@ -1230,14 +1030,6 @@ async function initDB(){
     STATE.loaded.checklists = true;
     renderReport();
     refreshEntryForExisting();
-  }, function(){ clearTimeout(loadTimer); });
-
-  db.collection("stamps").onSnapshot(function(snap){
-    clearTimeout(loadTimer);
-    STATE.stamps = parseDocs(snap);
-    STATE.loaded.stamps = true;
-    renderStampSide();
-    if(STATE.loaded.checklists) renderTiles();
   }, function(){ clearTimeout(loadTimer); });
 }
 
@@ -1251,7 +1043,6 @@ window.addEventListener("resize", function(){
 renderTodayLabel();
 setActiveView();
 buildEntryForm();
-buildStampView();
 renderOrgActions();
 initDB();
 
